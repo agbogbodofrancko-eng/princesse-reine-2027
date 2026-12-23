@@ -16,6 +16,34 @@ function Photo({ p }) {
   );
 }
 
+function Count({ n }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    let raf, t0;
+    const from = v;
+    const tick = (t) => {
+      t0 ??= t;
+      const k = Math.min((t - t0) / 700, 1);
+      setV(Math.round(from + (n - from) * k));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [n]);
+  return <>{v}</>;
+}
+
+function confetti(x, y) {
+  const colors = ["#d4a132", "#0f1c3f", "#1f7a5a", "#f3e3b5", "#ffffff"];
+  for (let i = 0; i < 40; i++) {
+    const s = document.createElement("span");
+    s.className = "confetti";
+    s.style.cssText = `left:${x}px;top:${y}px;background:${colors[i % 5]};--dx:${(Math.random() - 0.5) * 380}px;--dy:${-90 - Math.random() * 220}px;--r:${Math.random() * 720}deg`;
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 1500);
+  }
+}
+
 function Title({ title, text }) {
   return (
     <div className="title">
@@ -36,9 +64,41 @@ export default function App() {
   const [copied, setCopied] = useState("");
   const [choices, setChoices] = useState([]);
   const [form, setForm] = useState({ nom: "", tel: "", msg: "" });
+  const [scrolled, setScrolled] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  // Barre de progression et menu qui se réduit au défilement
+  useEffect(() => {
+    const on = () => {
+      const h = document.documentElement;
+      setScrolled(h.scrollTop > 20);
+      setProgress((h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100 || 0);
+    };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+
+  // Apparition en douceur des éléments quand on arrive dessus
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((en) => {
+        if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+      }),
+      { threshold: 0.12 }
+    );
+    document.querySelectorAll(".title,.card,.leader,.rank li,.contact,.form,.tabs").forEach((el, i) => {
+      if (el.classList.contains("in")) return;
+      el.classList.add("reveal");
+      el.style.setProperty("--d", `${(i % 4) * 90}ms`);
+      io.observe(el);
+    });
+    return () => io.disconnect();
+  }, [princesses, posts, filter, loaded]);
 
   useEffect(() => {
-    try { voted && localStorage.setItem("voted", voted); } catch { }
+    try { voted && localStorage.setItem("voted", voted); } catch {}
   }, [voted]);
 
   const load = () => {
@@ -47,8 +107,8 @@ export default function App() {
         if (!r.ok) throw new Error(path);
         return r.json();
       });
-    get("princesses").then((d) => Array.isArray(d) && setPrincesses(d)).catch(() => { }).finally(() => setLoaded(true));
-    get("posts").then((d) => Array.isArray(d) && setPosts(d)).catch(() => { });
+    get("princesses").then((d) => Array.isArray(d) && setPrincesses(d)).catch(() => {}).finally(() => setLoaded(true));
+    get("posts").then((d) => Array.isArray(d) && setPosts(d)).catch(() => {});
   };
 
   useEffect(() => {
@@ -57,15 +117,17 @@ export default function App() {
     return () => clearInterval(t);
   }, []);
 
-  const vote = async (id) => {
+  const vote = async (id, e) => {
     if (voted) return;
+    const x = e?.clientX ?? window.innerWidth / 2;
+    const y = e?.clientY ?? window.innerHeight / 2;
     try {
       const r = await fetch(`${API}/votes`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ princesse_id: id, voter_token: getToken() }),
       });
-      if (r.ok) setVoted(String(id));
+      if (r.ok) { setVoted(String(id)); confetti(x, y); }
       else if (r.status === 409) { setVoted("deja"); alert("Vous avez déjà voté."); }
       else alert("Le vote a échoué. Réessayez plus tard.");
       load();
@@ -75,7 +137,7 @@ export default function App() {
   };
 
   const copy = async (c) => {
-    try { await navigator.clipboard.writeText(c.display); } catch { }
+    try { await navigator.clipboard.writeText(c.display); } catch {}
     setCopied(c.intl);
     setTimeout(() => setCopied(""), 2000);
   };
@@ -96,7 +158,8 @@ export default function App() {
 
   return (
     <>
-      <header className="nav">
+      <div className="progress" style={{ width: `${progress}%` }} />
+      <header className={"nav" + (scrolled ? " scrolled" : "")}>
         <a href="#accueil" className="brand">♛ Princesse &amp; Reine</a>
         <nav>
           <a href="#princesses">Princesses</a>
@@ -109,6 +172,7 @@ export default function App() {
           <a href="#princesses" className="btn gold small">Voter</a>
         </div>
       </header>
+
       <section className="hero" id="accueil">
         <div className="wrap hero-grid">
           <div>
@@ -139,11 +203,11 @@ export default function App() {
                 <div className="body">
                   <span className="num">N° {p.number}</span>
                   <h3>{p.name}</h3>
-                  <p className="muted">{p.votes} vote{p.votes > 1 ? "s" : ""}</p>
+                  <p className="muted"><Count n={p.votes} /> vote{p.votes > 1 ? "s" : ""}</p>
                   <button
                     className={"btn " + (voted === String(p.id) ? "green" : "gold")}
                     disabled={!!voted && voted !== String(p.id)}
-                    onClick={() => vote(p.id)}
+                    onClick={(e) => vote(p.id, e)}
                   >
                     {voted === String(p.id) ? "Vous avez voté" : "Voter"}
                   </button>
@@ -164,7 +228,7 @@ export default function App() {
                 <div>
                   <span className="num">{tie ? "En tête à égalité" : "En tête du classement"}</span>
                   <h3>{tie ? ranking.filter((p) => p.votes === ranking[0].votes).map((p) => p.name).join(" et ") : ranking[0].name}</h3>
-                  <p className="muted">{ranking[0].votes} vote{ranking[0].votes > 1 ? "s" : ""}</p>
+                  <p className="muted"><Count n={ranking[0].votes} /> vote{ranking[0].votes > 1 ? "s" : ""}</p>
                 </div>
               </div>
               <ol className="rank">
@@ -176,7 +240,7 @@ export default function App() {
                       <span>{p.name}</span>
                       <div className="bar"><i style={{ width: `${(p.votes / total) * 100}%` }} /></div>
                     </div>
-                    <em>{p.votes}</em>
+                    <em><Count n={p.votes} /></em>
                   </li>
                 ))}
               </ol>
