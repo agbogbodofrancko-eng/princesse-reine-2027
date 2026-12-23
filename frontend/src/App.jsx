@@ -38,7 +38,7 @@ export default function App() {
   const [form, setForm] = useState({ nom: "", tel: "", msg: "" });
 
   useEffect(() => {
-    try { voted && localStorage.setItem("voted", voted); } catch {}
+    try { voted && localStorage.setItem("voted", voted); } catch { }
   }, [voted]);
 
   const load = () => {
@@ -47,8 +47,8 @@ export default function App() {
         if (!r.ok) throw new Error(path);
         return r.json();
       });
-    get("princesses").then((d) => Array.isArray(d) && setPrincesses(d)).catch(() => {}).finally(() => setLoaded(true));
-    get("posts").then((d) => Array.isArray(d) && setPosts(d)).catch(() => {});
+    get("princesses").then((d) => Array.isArray(d) && setPrincesses(d)).catch(() => { }).finally(() => setLoaded(true));
+    get("posts").then((d) => Array.isArray(d) && setPosts(d)).catch(() => { });
   };
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function App() {
   };
 
   const copy = async (c) => {
-    try { await navigator.clipboard.writeText(c.display); } catch {}
+    try { await navigator.clipboard.writeText(c.display); } catch { }
     setCopied(c.intl);
     setTimeout(() => setCopied(""), 2000);
   };
@@ -104,9 +104,11 @@ export default function App() {
           <a href="#actus">Actualités</a>
           <a href="#soutenir">Soutenir</a>
         </nav>
-        <a href="#princesses" className="btn gold small">Voter</a>
+        <div className="nav-actions">
+          <a href={API.replace(/\/api$/, "") + "/admin/login"} className="btn light small">Admin</a>
+          <a href="#princesses" className="btn gold small">Voter</a>
+        </div>
       </header>
-
       <section className="hero" id="accueil">
         <div className="wrap hero-grid">
           <div>
@@ -253,7 +255,7 @@ export default function App() {
 
       <footer className="footer">
         <p>Princesse &amp; Reine, 13e édition · Paroisse Sainte-Thérèse de l'Enfant Jésus et de la Sainte Face d'Adamavo</p>
-        <p>Tous unis, tous frères.</p>
+        <p>Tous!unis!-Tous!Frères!.</p>
       </footer>
     </>
   );
